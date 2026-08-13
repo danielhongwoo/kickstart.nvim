@@ -209,7 +209,21 @@ do
     },
   }
 
-  vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
+  -- Collect diagnostics into the quickfix list (not the location list), so they
+  -- share one queue with everything else -- Telescope results sent with <C-q>,
+  -- `:grep`, `:make`. This is the workflow for "fix every call site of this API".
+  vim.keymap.set('n', '<leader>q', vim.diagnostic.setqflist, { desc = 'Diagnostics to [Q]uickfix' })
+
+  -- NOTE: No `]q`/`[q` mappings here on purpose. Neovim ships vim-unimpaired
+  -- style defaults (see `:help default-mappings`) which already cover walking
+  -- the list, and they honour a count -- `3]q` jumps three items:
+  --    ]q  [q   :cnext / :cprevious      ]Q  [Q    :clast / :crewind
+  --    ]l  [l   :lnext / :lprevious      ]<C-Q>    :cnfile (first item of next file)
+  -- Only opening the window is unmapped, so that is all we add.
+  vim.keymap.set('n', '<leader>Q', function()
+    local open = vim.iter(vim.fn.getwininfo()):any(function(w) return w.quickfix == 1 and w.loclist == 0 end)
+    vim.cmd(open and 'cclose' or 'copen')
+  end, { desc = 'Toggle [Q]uickfix list' })
 
   -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
   -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
