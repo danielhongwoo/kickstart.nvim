@@ -386,6 +386,7 @@ do
       { '<leader>s', group = '[S]earch', mode = { 'n', 'v' } },
       { '<leader>t', group = '[T]oggle' },
       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } }, -- Enable gitsigns recommended keymaps first
+      { '<leader>c', group = '[C]ode Navigation' }, -- calls, type hierarchy, symbol info (buffer-local, LSP only)
       { 'gr', group = 'LSP Actions', mode = { 'n' } },
     },
   }
@@ -661,6 +662,17 @@ do
       -- WARN: This is not Goto Definition, this is Goto Declaration.
       --  For example, in C this would take you to the header.
       map('grD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
+
+      -- Call hierarchy: who calls this function, and what does it call?
+      --  Unlike `grr` (references), this walks the call graph as a tree, which is
+      --  what you want when tracing "where does this actually get invoked from".
+      map('<leader>ci', vim.lsp.buf.incoming_calls, '[C]alls [I]ncoming')
+      map('<leader>co', vim.lsp.buf.outgoing_calls, '[C]alls [O]utgoing')
+
+      -- Type hierarchy: inheritance relationships.
+      --  `subtypes` answers "which classes implement this interface?"
+      map('<leader>cs', function() vim.lsp.buf.typehierarchy 'supertypes' end, '[C]lass [S]upertypes')
+      map('<leader>cb', function() vim.lsp.buf.typehierarchy 'subtypes' end, '[C]lass Su[b]types')
 
       -- The following two autocommands are used to highlight references of the
       -- word under your cursor when your cursor rests there for a little while.
