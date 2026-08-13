@@ -710,6 +710,20 @@ do
       if client and client:supports_method('textDocument/inlayHint', event.buf) then
         map('<leader>th', function() vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled { bufnr = event.buf }) end, '[T]oggle Inlay [H]ints')
       end
+
+      -- clangd-only commands. These are buffer-local user commands created by
+      -- nvim-lspconfig's clangd config, so pressing these keys in a buffer served
+      -- by any other server would give E492 (not a valid editor command).
+      --
+      -- WARN: Do not "improve" this into a check for the commands existing. This
+      -- LspAttach callback runs *before* the config's on_attach that creates them
+      -- (see `_on_attach` in runtime/lua/vim/lsp/client.lua), so such a check
+      -- would always fail. The `<cmd>` strings below are fine because they are
+      -- only resolved when the key is pressed, long after on_attach has run.
+      if client and client.name == 'clangd' then
+        map('<leader>o', '<cmd>LspClangdSwitchSourceHeader<cr>', 'Switch S[o]urce/Header')
+        map('<leader>ck', '<cmd>LspClangdShowSymbolInfo<cr>', 'Symbol Info (clangd)')
+      end
     end,
   })
 
@@ -718,7 +732,15 @@ do
   --  See `:help lsp-config` for information about keys and how to configure
   ---@type table<string, vim.lsp.Config>
   local servers = {
-    -- clangd = {},
+    clangd = {
+      cmd = {
+        'clangd',
+        '--background-index', -- index the whole project, not just open files
+        '--clang-tidy', -- static analysis diagnostics
+        '--header-insertion=never', -- don't auto-add #include on completion
+        '--completion-style=detailed',
+      },
+    },
     -- gopls = {},
     -- pyright = {},
     -- rust_analyzer = {},
