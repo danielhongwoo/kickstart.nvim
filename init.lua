@@ -751,7 +751,10 @@ do
     -- But for many setups, the LSP (`ts_ls`) will work just fine
     -- ts_ls = {},
 
-    stylua = {}, -- Used to format Lua code
+    -- NOTE: Only language servers belong in this table -- every key here is passed
+    -- to `vim.lsp.enable()` below. Formatters and linters (stylua, prettier, ...)
+    -- go in `ensure_installed` instead, so Mason installs them without Neovim
+    -- trying to speak LSP to them.
 
     -- Special Lua Config, as recommended by neovim help docs
     lua_ls = {
@@ -811,6 +814,7 @@ do
   local ensure_installed = vim.tbl_keys(servers or {})
   vim.list_extend(ensure_installed, {
     -- You can add other tools here that you want Mason to install
+    'stylua', -- Used to format Lua code (a formatter, not an LSP -- see the note above)
   })
 
   require('mason-tool-installer').setup { ensure_installed = ensure_installed }
@@ -847,6 +851,9 @@ do
     },
     -- You can also specify external formatters in here.
     formatters_by_ft = {
+      -- lua_ls has its documentFormattingProvider disabled above, so stylua is
+      -- the only thing formatting Lua -- without this entry nothing runs at all.
+      lua = { 'stylua' },
       -- rust = { 'rustfmt' },
       -- Conform can also run multiple formatters sequentially
       -- python = { "isort", "black" },
