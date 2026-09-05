@@ -403,6 +403,14 @@ do
     styles = {
       comments = { italic = false }, -- Disable italics in comments
     },
+    on_highlights = function(hl, c)
+      -- 기본 주석색 #565f89는 배경 대비 2.8:1로 너무 어둡다. dark5(#737aa2)는 4.1:1.
+      hl.Comment = { fg = c.dark5 }
+
+      -- 미사용 변수/import에 붙는 LSP unnecessary 태그. 기본값은 fg를 #414868(대비 1.9:1)로
+      -- 덮어써서 구문색까지 지워버린다. 색은 건드리지 않고 밑줄로만 표시한다.
+      hl.DiagnosticUnnecessary = { undercurl = true, sp = c.warning }
+    end,
   }
 
   -- Load the colorscheme here.
