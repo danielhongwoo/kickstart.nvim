@@ -750,8 +750,19 @@ do
       },
     },
     -- gopls = {},
-    -- pyright = {},
-    -- rust_analyzer = {},
+    -- NOTE: Mason은 pyright를 npm으로 설치한다 (node + npm 필요).
+    pyright = {
+      settings = {
+        pyright = {
+          disableOrganizeImports = true, -- import 정리는 ruff가 담당
+        },
+      },
+    },
+    ruff = {
+      -- 진단/코드액션(린트, import 정리)만 담당. 호버는 pyright가 하므로 중복 방지
+      on_attach = function(client) client.server_capabilities.hoverProvider = false end,
+    },
+    rust_analyzer = {},
     --
     -- Some languages (like typescript) have entire language plugins that can be useful:
     --    https://github.com/pmizio/typescript-tools.nvim
