@@ -1056,5 +1056,13 @@ do
   -- require 'custom.plugins'
 end
 
+vim.opt.splitbelow = false
+vim.opt.splitright = true
+
+vim.keymap.set("n", "<C-w>f", function()
+  local file = vim.fn.expand("<cfile>")
+  vim.cmd("vsplit " .. vim.fn.fnameescape(file))
+end)
+
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
