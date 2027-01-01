@@ -124,6 +124,21 @@ do
   --  See `:help 'clipboard'`
   vim.schedule(function() vim.o.clipboard = 'unnamedplus' end)
 
+  -- Over SSH, yank to the *local* machine's clipboard using OSC 52 escape sequences.
+  --  Neovim's automatic OSC 52 detection is skipped when 'clipboard' is set, so enable it explicitly.
+  --  Paste reads Neovim's own register instead of querying the terminal: many terminals
+  --  block OSC 52 reads, which would make every `p` hang. Use the terminal's paste
+  --  shortcut (e.g. Ctrl+Shift+V) to paste from the local clipboard.
+  if vim.env.SSH_TTY then
+    local osc52 = require 'vim.ui.clipboard.osc52'
+    local function paste() return { vim.split(vim.fn.getreg '', '\n'), vim.fn.getregtype '' } end
+    vim.g.clipboard = {
+      name = 'OSC 52',
+      copy = { ['+'] = osc52.copy '+', ['*'] = osc52.copy '*' },
+      paste = { ['+'] = paste, ['*'] = paste },
+    }
+  end
+
   -- Enable break indent
   vim.o.breakindent = true
 
