@@ -209,7 +209,21 @@ do
     },
   }
 
-  vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
+  -- Collect diagnostics into the quickfix list (not the location list), so they
+  -- share one queue with everything else -- Telescope results sent with <C-q>,
+  -- `:grep`, `:make`. This is the workflow for "fix every call site of this API".
+  vim.keymap.set('n', '<leader>q', vim.diagnostic.setqflist, { desc = 'Diagnostics to [Q]uickfix' })
+
+  -- NOTE: No `]q`/`[q` mappings here on purpose. Neovim ships vim-unimpaired
+  -- style defaults (see `:help default-mappings`) which already cover walking
+  -- the list, and they honour a count -- `3]q` jumps three items:
+  --    ]q  [q   :cnext / :cprevious      ]Q  [Q    :clast / :crewind
+  --    ]l  [l   :lnext / :lprevious      ]<C-Q>    :cnfile (first item of next file)
+  -- Only opening the window is unmapped, so that is all we add.
+  vim.keymap.set('n', '<leader>Q', function()
+    local open = vim.iter(vim.fn.getwininfo()):any(function(w) return w.quickfix == 1 and w.loclist == 0 end)
+    vim.cmd(open and 'cclose' or 'copen')
+  end, { desc = 'Toggle [Q]uickfix list' })
 
   -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
   -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
@@ -413,6 +427,7 @@ do
       { '<leader>s', group = '[S]earch', mode = { 'n', 'v' } },
       { '<leader>t', group = '[T]oggle' },
       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } }, -- Enable gitsigns recommended keymaps first
+      { '<leader>c', group = '[C]ode Navigation' }, -- calls, type hierarchy, symbol info (buffer-local, LSP only)
       { 'gr', group = 'LSP Actions', mode = { 'n' } },
     },
   }
@@ -429,6 +444,14 @@ do
     styles = {
       comments = { italic = false }, -- Disable italics in comments
     },
+    on_highlights = function(hl, c)
+      -- 기본 주석색 #565f89는 배경 대비 2.8:1로 너무 어둡다. dark5(#737aa2)는 4.1:1.
+      hl.Comment = { fg = c.dark5 }
+
+      -- 미사용 변수/import에 붙는 LSP unnecessary 태그. 기본값은 fg를 #414868(대비 1.9:1)로
+      -- 덮어써서 구문색까지 지워버린다. 색은 건드리지 않고 밑줄로만 표시한다.
+      hl.DiagnosticUnnecessary = { undercurl = true, sp = c.warning }
+    end,
   }
 
   -- Load the colorscheme here.
@@ -689,6 +712,17 @@ do
       --  For example, in C this would take you to the header.
       map('grD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
 
+      -- Call hierarchy: who calls this function, and what does it call?
+      --  Unlike `grr` (references), this walks the call graph as a tree, which is
+      --  what you want when tracing "where does this actually get invoked from".
+      map('<leader>ci', vim.lsp.buf.incoming_calls, '[C]alls [I]ncoming')
+      map('<leader>co', vim.lsp.buf.outgoing_calls, '[C]alls [O]utgoing')
+
+      -- Type hierarchy: inheritance relationships.
+      --  `subtypes` answers "which classes implement this interface?"
+      map('<leader>cs', function() vim.lsp.buf.typehierarchy 'supertypes' end, '[C]lass [S]upertypes')
+      map('<leader>cb', function() vim.lsp.buf.typehierarchy 'subtypes' end, '[C]lass Su[b]types')
+
       -- The following two autocommands are used to highlight references of the
       -- word under your cursor when your cursor rests there for a little while.
       --    See `:help CursorHold` for information about when this is executed
@@ -725,6 +759,20 @@ do
       if client and client:supports_method('textDocument/inlayHint', event.buf) then
         map('<leader>th', function() vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled { bufnr = event.buf }) end, '[T]oggle Inlay [H]ints')
       end
+
+      -- clangd-only commands. These are buffer-local user commands created by
+      -- nvim-lspconfig's clangd config, so pressing these keys in a buffer served
+      -- by any other server would give E492 (not a valid editor command).
+      --
+      -- WARN: Do not "improve" this into a check for the commands existing. This
+      -- LspAttach callback runs *before* the config's on_attach that creates them
+      -- (see `_on_attach` in runtime/lua/vim/lsp/client.lua), so such a check
+      -- would always fail. The `<cmd>` strings below are fine because they are
+      -- only resolved when the key is pressed, long after on_attach has run.
+      if client and client.name == 'clangd' then
+        map('<leader>o', '<cmd>LspClangdSwitchSourceHeader<cr>', 'Switch S[o]urce/Header')
+        map('<leader>ck', '<cmd>LspClangdShowSymbolInfo<cr>', 'Symbol Info (clangd)')
+      end
     end,
   })
 
@@ -733,18 +781,40 @@ do
   --  See `:help lsp-config` for information about keys and how to configure
   ---@type table<string, vim.lsp.Config>
   local servers = {
-    -- clangd = {},
+    clangd = {
+      cmd = {
+        'clangd',
+        '--background-index', -- index the whole project, not just open files
+        '--clang-tidy', -- static analysis diagnostics
+        '--header-insertion=never', -- don't auto-add #include on completion
+        '--completion-style=detailed',
+      },
+    },
     -- gopls = {},
-    -- pyright = {},
+    -- NOTE: Mason은 pyright를 npm으로 설치한다 (node + npm 필요).
+    pyright = {
+      settings = {
+        pyright = {
+          disableOrganizeImports = true, -- import 정리는 ruff가 담당
+        },
+      },
+    },
+    ruff = {
+      -- 진단/코드액션(린트, import 정리)만 담당. 호버는 pyright가 하므로 중복 방지
+      on_attach = function(client) client.server_capabilities.hoverProvider = false end,
+    },
+    rust_analyzer = {},
     -- tsc = {},
     --
     -- Some languages (like rust) have entire language plugins that can be useful:
     --    https://github.com/mrcjkb/rustaceanvim
     --
     -- But for many setups, the LSP (`rust_analyzer`) will work just fine
-    -- rust_analyzer = {},
 
-    stylua = {}, -- Used to format Lua code
+    -- NOTE: Only language servers belong in this table -- every key here is passed
+    -- to `vim.lsp.enable()` below. Formatters and linters (stylua, prettier, ...)
+    -- go in `ensure_installed` instead, so Mason installs them without Neovim
+    -- trying to speak LSP to them.
 
     -- Special Lua Config, as recommended by neovim help docs
     lua_ls = {
@@ -804,6 +874,7 @@ do
   local ensure_installed = vim.tbl_keys(servers or {})
   vim.list_extend(ensure_installed, {
     -- You can add other tools here that you want Mason to install
+    'stylua', -- Used to format Lua code (a formatter, not an LSP -- see the note above)
   })
 
   require('mason-tool-installer').setup { ensure_installed = ensure_installed }
@@ -840,6 +911,9 @@ do
     },
     -- You can also specify external formatters in here.
     formatters_by_ft = {
+      -- lua_ls has its documentFormattingProvider disabled above, so stylua is
+      -- the only thing formatting Lua -- without this entry nothing runs at all.
+      lua = { 'stylua' },
       -- rust = { 'rustfmt' },
       -- Conform can also run multiple formatters sequentially
       -- python = { "isort", "black" },
@@ -1034,6 +1108,14 @@ do
   -- require 'custom.plugins.ui'
   -- require 'custom.plugins.git'
 end
+
+vim.opt.splitbelow = false
+vim.opt.splitright = true
+
+vim.keymap.set("n", "<C-w>f", function()
+  local file = vim.fn.expand("<cfile>")
+  vim.cmd("vsplit " .. vim.fn.fnameescape(file))
+end)
 
 -- The line beneath this is called `modeline`. See `:help modeline`
 -- vim: ts=2 sts=2 sw=2 et
